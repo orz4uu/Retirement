@@ -1,0 +1,254 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>進化版退休金模擬器 (融合版)</title>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <style>
+        /* 基礎樣式與彩色邊緣 */
+        :root {
+            --primary: #2563eb;
+            --success: #10b981;
+            --warning: #f59e0b;
+            --danger: #ef4444;
+            --bg: #f3f4f6;
+            --border-blue: #0ea5e9;
+            --border-orange: #f97316;
+        }
+        body { font-family: -apple-system, sans-serif; background-color: var(--bg); margin: 0; padding: 20px; color: #374151; }
+        .container { max-width: 1200px; margin: 0 auto; display: grid; grid-template-columns: 350px 1fr; gap: 20px; }
+        @media (max-width: 900px) { .container { grid-template-columns: 1fr; } }
+        
+        .card { background: white; padding: 25px; border-radius: 12px; box-shadow: 0 4px 6px -1px rgba(0,0,0,0.1); }
+        .colorful-side-blue { border-left: 6px solid var(--border-blue); }
+        .colorful-side-orange { border-left: 6px solid var(--border-orange); margin-top: 20px; }
+        
+        /* 設定區樣式 (融合手機版介面) */
+        h2 { margin-top: 0; display: flex; align-items: center; gap: 10px; font-size: 1.2rem; margin-bottom: 20px; }
+        .input-group { margin-bottom: 15px; }
+        label { display: block; font-size: 0.9rem; font-weight: 500; margin-bottom: 6px; color: #4b5563; }
+        input[type="number"] { width: 100%; padding: 10px; border: 1px solid #d1d5db; border-radius: 8px; font-size: 1rem; box-sizing: border-box; }
+        
+        /* 分析結果區樣式 (融合筆電版卡片) */
+        .result-header { display: flex; gap: 15px; margin-bottom: 25px; }
+        .result-box { flex: 1; background: #e0f2fe; padding: 20px; border-radius: 10px; text-align: center; border: 1px solid #bae6fd; }
+        .result-box-title { font-size: 0.8rem; color: #0369a1; text-transform: uppercase; letter-spacing: 0.5px; }
+        .result-box-value { font-size: 1.5rem; font-weight: 800; color: var(--primary); display: block; margin-top: 5px; }
+        
+        /* 勞保年金動態三色按鈕與圖表 */
+        .labour-header { display: flex; justify-content: space-between; align-items: center; margin-top: 30px; margin-bottom: 15px; }
+        .btn-group { display: flex; gap: 10px; }
+        .btn { padding: 8px 15px; border: 1px solid #d1d5db; border-radius: 20px; background: white; cursor: pointer; font-size: 0.85rem; }
+        .btn-green.active { background: var(--success); color: white; border-color: var(--success); }
+        .btn-gray.active { background: #6b7280; color: white; border-color: #6b7280; }
+        .btn-orange.active { background: var(--warning); color: white; border-color: var(--warning); }
+        
+        .chart-wrapper { height: 350px; margin-top: 15px; }
+        .highlight { color: var(--danger); font-weight: bold; }
+        .report { font-size: 0.9rem; line-height: 1.6; background: #fdf2f8; padding: 15px; border-radius: 8px; border-left: 4px solid var(--danger); margin-top: 20px;}
+    </style>
+</head>
+<body>
+
+<div class="container">
+    <div class="card-column">
+        <div class="card colorful-side-blue">
+            <h2>💰 複利與投資設定</h2>
+            <div class="input-group">
+                <label>初始本金 (元)</label>
+                <input type="number" id="initCapital" value="1000000" oninput="updateAll()">
+            </div>
+            <div class="input-group">
+                <label>每月投入金額 (元)</label>
+                <input type="number" id="monthlyInvest" value="20000" oninput="updateAll()">
+            </div>
+            <div class="input-group">
+                <label>年化報酬率 (%)</label>
+                <input type="number" id="returnRate" value="7.5" step="0.1" oninput="updateAll()">
+            </div>
+            <div class="input-group">
+                <label>累積年期 (距離退休年數)</label>
+                <input type="number" id="investYears" value="15" oninput="updateAll()">
+            </div>
+        </div>
+
+        <div class="card colorful-side-orange">
+            <h2>👤 個人勞保設定</h2>
+            <div class="input-group">
+                <label>目前年齡</label>
+                <input type="number" id="currentAge" value="50" oninput="updateAll()">
+            </div>
+            <div class="input-group">
+                <label>目前勞保年資 (年)</label>
+                <input type="number" id="currentYears" value="25" oninput="updateAll()">
+            </div>
+            <div class="input-group">
+                <label>平均投保薪資 (最高60個月)</label>
+                <input type="number" id="avgSalary" value="45800" oninput="updateAll()">
+            </div>
+        </div>
+    </div>
+
+    <div class="card">
+        <div class="labour-header">
+            <h2 style="border:none; padding:0; margin:0">📈 資產與勞保分析結果</h2>
+            <div class="btn-group">
+                <button class="btn btn-green active" id="btn60" onclick="toggleLabour(60)">提早 (60歲)</button>
+                <button class="btn btn-gray active" id="btn65" onclick="toggleLabour(65)">正常 (65歲)</button>
+                <button class="btn btn-orange active" id="btn70" onclick="toggleLabour(70)">延後 (70歲)</button>
+            </div>
+        </div>
+
+        <div class="result-header">
+            <div class="result-box">
+                <span class="result-box-title">退休時累積資產</span>
+                <span class="result-box-value" id="totalAsset">$0</span>
+            </div>
+            <div class="result-box">
+                <span class="result-box-title">4% 法則每月可用</span>
+                <span class="result-box-value" id="monthlyWithdraw">$0</span>
+            </div>
+        </div>
+
+        <div class="chart-wrapper">
+            <canvas id="mainChart"></canvas>
+        </div>
+
+        <div class="report" id="report">
+            報告生成中...
+        </div>
+    </div>
+</div>
+
+<script>
+    let chart;
+    let visibility = { 60: true, 65: true, 70: true }; // 控制勞保線條可見性
+
+    function formatCurrency(num) {
+        return '$' + Math.round(num).toLocaleString();
+    }
+
+    // 計算勞保年金 (公式 B)
+    function calculateLabour Pension(salary, startAge, currentYears, targetAge, modifier) {
+        const totalYears = currentYears + (targetAge - startAge);
+        const base = totalYears * salary * 0.0155;
+        return Math.max(0, base * (1 + modifier));
+    }
+
+    // 切換勞保線條
+    function toggleLabour(age) {
+        visibility[age] = !visibility[age];
+        document.getElementById('btn' + age).classList.toggle('active');
+        updateAll();
+    }
+
+    function updateAll() {
+        // 1. 獲取左側設定
+        const cAge = parseInt(document.getElementById('currentAge').value) || 0;
+        const curY = parseFloat(document.getElementById('currentYears').value) || 0;
+        const sal = parseFloat(document.getElementById('avgSalary').value) || 0;
+        
+        const init = parseFloat(document.getElementById('initCapital').value) || 0;
+        const monthly = parseFloat(document.getElementById('monthlyInvest').value) || 0;
+        const rate = parseFloat(document.getElementById('returnRate').value) / 100 / 12;
+        const invYears = parseInt(document.getElementById('investYears').value);
+
+        // 2. 複利累積與卡片結果
+        let total = init;
+        let dataInvest = [];
+        let labels = [];
+        for (let i = 0; i <= invYears; i++) {
+            if (i > 0) {
+                for(let m=0; m<12; m++) total = (total + monthly) * (1 + rate);
+            }
+            dataInvest.push(Math.round(total));
+            labels.push('Y' + (cAge + i));
+        }
+        document.getElementById('totalAsset').innerText = formatCurrency(total);
+        document.getElementById('monthlyWithdraw').innerText = formatCurrency((total * 0.04) / 12);
+
+        // 3. 勞保不同領取年齡累積收益 (三線)
+        const p60 = calculateLabour Pension(sal, cAge, curY, 60, -0.2); 
+        const p65 = calculateLabour Pension(sal, cAge, curY, 65, 0);
+        const p70 = calculateLabour Pension(sal, cAge, curY, 70, 0.2);
+
+        // 模擬退休後 30 年的累積勞保收益
+        const retirementEndAge = Math.max(70, cAge + invYears) + 30; 
+        let dataP60 = [], dataP65 = [], dataP70 = [];
+        let labourLabels = [];
+        
+        for (let age = 60; age <= retirementEndAge; age++) {
+            labourLabels.push('歲' + age);
+            // 提早領累積
+            dataP60.push(age >= 60 ? Math.round((age - 60 + 1) * 12 * p60) : null);
+            // 正常領累積
+            dataP65.push(age >= 65 ? Math.round((age - 65 + 1) * 12 * p65) : null);
+            // 延後領累積
+            dataP70.push(age >= 70 ? Math.round((age - 70 + 1) * 12 * p70) : null);
+        }
+
+        // 4. 決策分析報告 (加入動態計算)
+        const breakEven65 = Math.round((p60 * 60) / (p65 - p60) / 12) + 65;
+        const breakEven70 = Math.round((p65 * 60) / (p70 - p65) / 12) + 70;
+
+        document.getElementById('report').innerHTML = `
+            <strong>💡 勞保決策參考：</strong><br>
+            您的預計投資累積年限為 ${invYears} 年，將於 <span class="highlight">${cAge + invYears} 歲</span> 時退休。<br>
+            • 在正常情況下，如果您預期壽命將超過 <span class="highlight">${breakEven65} 歲</span>，在 65 歲選擇「正常領」較滑算。<br>
+            • 活過 <span class="highlight">${breakEven70} 歲</span>，延後領的總累積收益將最大化。
+        `;
+
+        // 5. 更新圖表
+        if (chart) chart.destroy();
+        const ctx = document.getElementById('mainChart').getContext('2d');
+        chart = new Chart(ctx, {
+            type: 'line',
+            data: {
+                labels: labourLabels,
+                datasets: [
+                    {
+                        label: '提早領累積 (60歲)',
+                        data: dataP60,
+                        borderColor: var(--success),
+                        backgroundColor: 'transparent',
+                        tension: 0.1,
+                        pointRadius: 0,
+                        hidden: !visibility[60]
+                    },
+                    {
+                        label: '正常領累積 (65歲)',
+                        data: dataP65,
+                        borderColor: '#6b7280', // Gray
+                        backgroundColor: 'transparent',
+                        tension: 0.1,
+                        pointRadius: 0,
+                        hidden: !visibility[65]
+                    },
+                    {
+                        label: '延後領累積 (70歲)',
+                        data: dataP70,
+                        borderColor: var(--warning),
+                        backgroundColor: 'transparent',
+                        tension: 0.1,
+                        pointRadius: 0,
+                        hidden: !visibility[70]
+                    }
+                ]
+            },
+            options: {
+                responsive: true,
+                maintainAspectRatio: false,
+                plugins: { legend: { display: false } },
+                scales: { 
+                    y: { beginAtZero: true, ticks: { callback: v => v >= 1000000 ? (v/1000000).toFixed(1) + 'M' : (v/10000) + '萬' } },
+                    x: { ticks: { maxRotation: 0, autoSkip: true, maxTicksLimit: 12 } }
+                }
+            }
+        });
+    }
+
+    updateAll();
+</script>
+</body>
+</html>
